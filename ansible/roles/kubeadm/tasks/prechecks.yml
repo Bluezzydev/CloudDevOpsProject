@@ -1,0 +1,10 @@
+---
+- name: Ensure CRI-O is installed
+  command: crio --version
+  register: crio_check
+  failed_when: crio_check.rc != 0
+
+- name: Ensure kubeadm is installed
+  command: kubeadm version
+  register: kubeadm_check
+  failed_when: kubeadm_check.rc != 0

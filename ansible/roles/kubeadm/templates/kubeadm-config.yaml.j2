@@ -1,0 +1,23 @@
+apiVersion: kubeadm.k8s.io/v1beta3
+kind: ClusterConfiguration
+kubernetesVersion: v1.34.2
+controlPlaneEndpoint: "192.168.1.105:6443"
+networking:
+  podSubnet: "10.244.0.0/16"
+apiServer:
+  certSANs:
+    - "192.168.1.105"
+    - "master1"
+    - "master2"
+    - "master3"   
+controllerManager: {}
+scheduler: {}
+etcd:
+  local:
+    dataDir: /var/lib/etcd
+
+---
+apiVersion: kubeadm.k8s.io/v1beta3
+kind: InitConfiguration
+nodeRegistration:
+  criSocket: unix:///var/run/crio/crio.sock

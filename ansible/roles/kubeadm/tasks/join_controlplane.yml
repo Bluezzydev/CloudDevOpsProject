@@ -1,0 +1,4 @@
+---
+- name: Join control plane nodes
+  command: "sh /root/join.sh --cri-socket {{ cri_socket }}"
+  when: inventory_hostname in groups['kubernetes_master'] and inventory_hostname != primary_master

@@ -1,0 +1,4 @@
+---
+- name: Join worker nodes
+  command: "sh /root/join.sh --cri-socket {{ cri_socket }}"
+  when: inventory_hostname in groups['kubernetes_node']

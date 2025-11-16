@@ -1,0 +1,4 @@
+---
+primary_master: "master1"
+masters_group: "masters"
+workers_group: "workers"

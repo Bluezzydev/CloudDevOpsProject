@@ -1,0 +1,52 @@
+---
+- name: Create kubeadm config file
+  template:
+    src: kubeadm-config.yaml.j2
+    dest: /root/kubeadm-config.yaml
+  when: inventory_hostname == primary_master
+
+- name: Initialize control plane (master1)
+  command: kubeadm init --config=/root/kubeadm-config.yaml
+  args:
+    creates: /etc/kubernetes/admin.conf
+  when: inventory_hostname == primary_master
+  register: kubeadm_init
+
+- name: Configure kubectl for root (master1)
+  file:
+    path: /root/.kube
+    state: directory
+  when: inventory_hostname == primary_master
+
+- name: Copy admin.conf (master1)
+  copy:
+    src: /etc/kubernetes/admin.conf
+    dest: /root/.kube/config
+    remote_src: yes
+  when: inventory_hostname == primary_master
+
+# ==============================================
+# GENERATE CONTROL-PLANE + WORKER JOIN COMMANDS
+# ==============================================
+
+- name: Upload certs (master1)
+  command: kubeadm init phase upload-certs --upload-certs
+  register: cert_key
+  when: inventory_hostname == primary_master
+
+- name: Generate basic join command (master1)
+  command: kubeadm token create --print-join-command
+  register: base_join
+  when: inventory_hostname == primary_master
+
+- name: Save control-plane join command (master1)
+  copy:
+    dest: /root/join-controlplane.sh
+    content: "{{ base_join.stdout }} --control-plane --certificate-key {{ cert_key.stdout_lines[-1] }}"
+  when: inventory_hostname == primary_master
+
+- name: Save worker join command (master1)
+  copy:
+    dest: /root/join-worker.sh
+    content: "{{ base_join.stdout }}"
+  when: inventory_hostname == primary_master

@@ -1,0 +1,12 @@
+---
+k8s_version: "v1.34.0"
+pod_subnet: "10.244.0.0/16"
+
+# Load Balancer endpoint
+control_plane_endpoint: "192.168.1.105:6443"
+
+# CRI-O socket
+cri_socket: "unix:///var/run/crio/crio.sock"
+
+# CNI plugin URL (Calico by default)
+cni_manifest_url: "https://raw.githubusercontent.com/projectcalico/calico/v3.27.0/manifests/calico.yaml"

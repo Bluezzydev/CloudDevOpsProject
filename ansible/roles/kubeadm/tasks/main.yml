@@ -1,0 +1,70 @@
+---
+# ==========================================================
+# PRECHECKS
+# ==========================================================
+- name: Run prechecks
+  import_tasks: prechecks.yml
+
+# ==========================================================
+# INIT PRIMARY MASTER
+# ==========================================================
+- name: Run master init on primary master
+  import_tasks: init_master.yml
+  when: inventory_hostname == primary_master
+
+# ==========================================================
+# FETCH JOIN SCRIPTS (runs once, after init)
+# ==========================================================
+- name: Fetch join scripts from primary master
+  slurp:
+    src: /root/join-worker.sh
+  register: worker_join_cmd_file
+  delegate_to: "{{ primary_master }}"
+  run_once: true
+
+- name: Fetch control-plane join scripts from primary master
+  slurp:
+    src: /root/join-controlplane.sh
+  register: cp_join_cmd_file
+  delegate_to: "{{ primary_master }}"
+  run_once: true
+
+# ==========================================================
+# SAVE JOIN SCRIPTS LOCALLY ON ALL OTHER NODES
+# ==========================================================
+- name: Save worker join script
+  copy:
+    dest: /root/join-worker.sh
+    content: "{{ worker_join_cmd_file.content | b64decode }}"
+    mode: '0755'
+  when: inventory_hostname != primary_master
+
+- name: Save control-plane join script
+  copy:
+    dest: /root/join-controlplane.sh
+    content: "{{ cp_join_cmd_file.content | b64decode }}"
+    mode: '0755'
+  when: inventory_hostname in groups['kubernetes_master'] 
+        and inventory_hostname != primary_master
+
+# ==========================================================
+# JOIN CONTROL PLANES
+# ==========================================================
+- name: Join other control-plane nodes
+  command: "sh /root/join-controlplane.sh --cri-socket {{ cri_socket }}"
+  when: inventory_hostname in groups['kubernetes_master'] 
+        and inventory_hostname != primary_master
+
+# ==========================================================
+# JOIN WORKERS
+# ==========================================================
+- name: Join worker nodes
+  command: "sh /root/join-worker.sh --cri-socket {{ cri_socket }}"
+  when: inventory_hostname in groups['kubernetes_node']
+
+# ==========================================================
+# INSTALL CNI ON PRIMARY MASTER ONLY
+# ==========================================================
+- name: Install CNI
+  import_tasks: install_cni.yml
+  when: inventory_hostname == primary_master

@@ -1,0 +1,2 @@
+crio_k8s_version: "1.28"
+crio_repo_file: "/etc/yum.repos.d/cri-o.repo"

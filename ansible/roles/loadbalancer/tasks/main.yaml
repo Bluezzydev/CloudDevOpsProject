@@ -1,0 +1,30 @@
+- name: disable firewalld 
+  ansible.builtin.service:
+    name: firewalld
+    state: stopped
+    enabled: no
+- name: disable selinux
+  ansible.builtin.command: setenforce 0
+
+- name: Install HAProxy
+  ansible.builtin.dnf:
+    name: haproxy
+    state: present
+
+- name: Deploy HAProxy config
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable and start HAProxy
+  ansible.builtin.service:
+    name: haproxy
+    state: started
+    enabled: yes
+- name: restart haproxy
+  ansible.builtin.service:
+    name: haproxy
+    state: restarted

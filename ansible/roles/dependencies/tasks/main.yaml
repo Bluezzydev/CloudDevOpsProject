@@ -1,0 +1,183 @@
+# ==========================
+# Kubernetes & CRI-O Install
+# ==========================
+
+- name: Disable firewalld
+  ansible.builtin.service:
+    name: firewalld
+    state: stopped
+    enabled: false
+
+- name: Disable SELinux enforcement
+  ansible.builtin.command: setenforce 0
+  when: ansible_facts.selinux.status == "enabled"
+
+- name: Permanently disable SELinux
+  ansible.builtin.replace:
+    path: /etc/selinux/config
+    regexp: '^SELINUX=enforcing'
+    replace: 'SELINUX=disabled'
+
+- name: Disable swap (runtime)
+  ansible.builtin.command: swapoff -a
+
+- name: Disable swap permanently
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^(.*swap.*)$'
+    replace: '# \1'
+    backup: yes
+
+# ----------------------------
+# Add Kubernetes repository
+# ----------------------------
+- name: Add Kubernetes repository (v1.34)
+  copy:
+    dest: /etc/yum.repos.d/kubernetes.repo
+    mode: "0644"
+    content: |
+      [kubernetes]
+      name=Kubernetes
+      baseurl=https://pkgs.k8s.io/core:/stable:/v1.34/rpm/
+      enabled=1
+      gpgcheck=1
+      gpgkey=https://pkgs.k8s.io/core:/stable:/v1.34/rpm/repodata/repomd.xml.key
+
+# ----------------------------
+# Add CRI-O 1.30 repository
+# ----------------------------
+- name: Add libcontainers repo
+  ansible.builtin.get_url:
+    url: "https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/CentOS_9_Stream/devel:kubic:libcontainers:stable.repo"
+    dest: "/etc/yum.repos.d/libcontainers.repo"
+    mode: "0644"
+- name: Add CRI-O 1.28 repository
+  ansible.builtin.get_url:
+    url: "https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable:/cri-o:/1.28/CentOS_9_Stream/devel:kubic:libcontainers:stable:cri-o:1.28.repo"
+    dest: "/etc/yum.repos.d/cri-o.repo"
+    mode: "0644"
+- name: Add libcontainers stable repository
+  ansible.builtin.get_url:
+    url: "https://download.opensuse.org/repositories/devel:/kubic:/libcontainers:/stable/CentOS_9_Stream/devel:kubic:libcontainers:stable.repo"
+    dest: "/etc/yum.repos.d/libcontainers.repo"
+    mode: "0644"
+
+
+# ----------------------------
+# Install Kubernetes + CRI-O
+# ----------------------------
+- name: Install CRI-O and Kubernetes
+  ansible.builtin.dnf:
+    name:
+      - cri-o
+      - kubelet
+      - kubeadm
+      - kubectl
+    state: present
+
+# ----------------------------
+# Kernel modules + sysctl
+# ----------------------------
+- name: Load kernel modules for CRI-O
+  copy:
+    dest: /etc/modules-load.d/crio.conf
+    content: |
+      overlay
+      br_netfilter
+
+- name: Load overlay module
+  ansible.builtin.command: modprobe overlay
+
+- name: Load br_netfilter module
+  ansible.builtin.command: modprobe br_netfilter
+
+- name: Configure sysctl for Kubernetes networking
+  copy:
+    dest: /etc/sysctl.d/99-kubernetes-cri.conf
+    content: |
+      net.bridge.bridge-nf-call-iptables  = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+      net.ipv4.ip_forward                 = 1
+
+- name: Apply sysctl settings
+  ansible.builtin.command: sysctl --system
+
+# ----------------------------
+# Start services
+# ----------------------------
+- name: Enable and start CRI-O
+  ansible.builtin.service:
+    name: crio
+    state: started
+    enabled: true
+
+- name: Enable kubelet
+  ansible.builtin.service:
+    name: kubelet
+    enabled: true
+- name: Set proper hostname
+  hostname:
+    name: "{{ inventory_hostname }}"
+- name: Deploy /etc/hosts from inventory
+  template:
+    src: hosts.j2
+    dest: /etc/hosts
+    mode: '0644'
+- name: Check for leftover kubeadm files
+  stat:
+    path: /etc/kubernetes/bootstrap-kubelet.conf
+  register: bootconf
+
+- name: Reset kubeadm and cleanup if leftovers exist
+  when: bootconf.stat.exists
+  block:
+    - name: Run kubeadm reset
+      command: kubeadm reset -f
+      ignore_errors: true
+
+    - name: Remove kubeadm files and CNI data
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/kubernetes/bootstrap-kubelet.conf
+        - /etc/kubernetes/pki/ca.crt
+        - /etc/cni/net.d
+        - /var/lib/kubelet
+        - /var/lib/cni
+    - name: Reload systemd and restart crio/kubelet
+      systemd:
+        name: "{{ item }}"
+        state: restarted
+      loop:
+        - crio
+        - kubelet
+- name: Check for leftover kubeadm files
+  stat:
+    path: /etc/kubernetes/bootstrap-kubelet.conf
+  register: bootconf
+
+- name: Reset kubeadm and cleanup if needed
+  when: bootconf.stat.exists
+  block:
+    - name: Reset kubeadm
+      command: kubeadm reset -f
+
+    - name: Remove kubeadm and CNI files
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/kubernetes/bootstrap-kubelet.conf
+        - /etc/kubernetes/pki/ca.crt
+        - /etc/cni/net.d
+        - /var/lib/kubelet
+        - /var/lib/cni
+
+    - name: Restart kubelet & crio
+      systemd:
+        name: "{{ item }}"
+        state: restarted
+      loop:
+        - crio
+        - kubelet

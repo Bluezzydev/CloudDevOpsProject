@@ -1,0 +1,27 @@
+- name: Reset bad nodes before rejoining
+  hosts: master2, master3, node1
+  become: yes
+  roles:
+    - reset
+
+- name: Delete stale nodes from API
+  hosts: master1
+  become: yes
+  roles:
+    - reset
+
+- name:  prepare kubernetes environment 
+  hosts: dnsserver
+  become: yes
+  roles:
+    - loadbalancer
+
+- name:  prepare kubernetes environment 
+  hosts: kubernetes_master, kubernetes_node
+  become: yes
+  roles:
+    - dependencies
+- hosts: masters:workers
+  become: yes
+  roles:
+    - kubeadm
